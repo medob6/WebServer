@@ -1,12 +1,587 @@
 <!DOCTYPE html>
-<html>
-<head><title>Welcome to WebServ</title></head>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>42 WebServ — Dashboard & Docs</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
 <body>
-<h1>Welcome to WebServ!</h1>
-<p>Your C++98 HTTP server is running.</p>
-<ul>
-    <li><a href="/upload/">Upload Directory</a></li>
-    <li><a href="/cgi-bin/hello.py">CGI Test (Python)</a></li>
-</ul>
+<nav class="sidebar" id="sidebar">
+  <div class="sidebar-logo">
+    <span class="logo-icon">⚡</span>
+    <span class="logo-text">WebServ</span>
+  </div>
+  <ul class="nav-links">
+    <li><a href="#overview" class="nav-link active"><span class="nav-icon">🏠</span>Overview</a></li>
+    <li><a href="#architecture" class="nav-link"><span class="nav-icon">🏗️</span>Architecture</a></li>
+    <li><a href="#http-tester" class="nav-link"><span class="nav-icon">🔧</span>HTTP Tester</a></li>
+    <li><a href="#upload-tester" class="nav-link"><span class="nav-icon">📤</span>File Upload</a></li>
+    <li><a href="#cgi-tester" class="nav-link"><span class="nav-icon">⚙️</span>CGI Tester</a></li>
+    <li><a href="#redirect-tester" class="nav-link"><span class="nav-icon">↪️</span>Redirects</a></li>
+    <li><a href="#autoindex-tester" class="nav-link"><span class="nav-icon">📂</span>Autoindex</a></li>
+    <li><a href="#error-tester" class="nav-link"><span class="nav-icon">⚠️</span>Error Pages</a></li>
+    <li><a href="#connection-info" class="nav-link"><span class="nav-icon">📡</span>Connection</a></li>
+    <li><a href="#multiserver-tester" class="nav-link"><span class="nav-icon">🖥️</span>Multi-Server</a></li>
+    <li><a href="#config-docs" class="nav-link"><span class="nav-icon">📋</span>Config</a></li>
+    <li><a href="#security-docs" class="nav-link"><span class="nav-icon">🔒</span>Security</a></li>
+  </ul>
+  <div class="sidebar-status">
+    <div class="status-dot" id="serverStatus"></div>
+    <span id="serverStatusText">Checking...</span>
+  </div>
+</nav>
+<div class="main-content" id="mainContent">
+
+  <!-- HERO -->
+  <section id="overview" class="section fade-in">
+    <div class="section-header">
+      <h1>42 WebServ <span class="badge">C++98 HTTP/1.1</span></h1>
+      <p class="subtitle">A fully-featured HTTP/1.1 web server built in C++98 as part of the 42 school curriculum. This dashboard lets you test every feature and explore the internals.</p>
+    </div>
+    <div class="cards-grid">
+      <div class="card stat-card">
+        <div class="stat-icon">🚀</div>
+        <div class="stat-value" id="totalRequests">0</div>
+        <div class="stat-label">Requests Made</div>
+      </div>
+      <div class="card stat-card">
+        <div class="stat-icon">✅</div>
+        <div class="stat-value" id="successCount">0</div>
+        <div class="stat-label">Successful</div>
+      </div>
+      <div class="card stat-card">
+        <div class="stat-icon">❌</div>
+        <div class="stat-value" id="errorCount">0</div>
+        <div class="stat-label">Errors</div>
+      </div>
+      <div class="card stat-card">
+        <div class="stat-icon">⏱️</div>
+        <div class="stat-value" id="avgTime">0ms</div>
+        <div class="stat-label">Avg Response</div>
+      </div>
+    </div>
+    <div class="card doc-card">
+      <h2>🌐 What is WebServ?</h2>
+      <p>WebServ is a non-blocking HTTP/1.1 server built from scratch in C++98. It implements the core features of a production web server: virtual hosting, CGI execution, file uploads, directory listings, custom error pages, and keep-alive connections — all using a single-threaded <code>poll()</code>-based event loop.</p>
+      <div class="feature-grid">
+        <div class="feature-item"><span class="feature-dot green"></span>Non-blocking I/O with poll()</div>
+        <div class="feature-item"><span class="feature-dot green"></span>Multiple virtual hosts</div>
+        <div class="feature-item"><span class="feature-dot green"></span>GET, POST, DELETE methods</div>
+        <div class="feature-item"><span class="feature-dot green"></span>Static file serving</div>
+        <div class="feature-item"><span class="feature-dot green"></span>File uploads (multipart)</div>
+        <div class="feature-item"><span class="feature-dot green"></span>CGI (Python &amp; Shell)</div>
+        <div class="feature-item"><span class="feature-dot green"></span>Directory listing</div>
+        <div class="feature-item"><span class="feature-dot green"></span>Custom error pages</div>
+        <div class="feature-item"><span class="feature-dot green"></span>Keep-alive connections</div>
+        <div class="feature-item"><span class="feature-dot green"></span>301 Redirects</div>
+        <div class="feature-item"><span class="feature-dot green"></span>Chunked transfer</div>
+        <div class="feature-item"><span class="feature-dot green"></span>Max body size limit</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ARCHITECTURE -->
+  <section id="architecture" class="section fade-in">
+    <div class="section-header">
+      <h2>🏗️ Architecture</h2>
+      <p class="subtitle">How a request flows through the server</p>
+    </div>
+    <div class="card">
+      <div class="arch-diagram">
+        <div class="arch-node client">
+          <div class="arch-icon">💻</div>
+          <div class="arch-label">Client</div>
+          <div class="arch-sub">Browser / curl</div>
+        </div>
+        <div class="arch-arrow">→</div>
+        <div class="arch-node socket">
+          <div class="arch-icon">🔌</div>
+          <div class="arch-label">Socket</div>
+          <div class="arch-sub">bind/listen/accept</div>
+        </div>
+        <div class="arch-arrow">→</div>
+        <div class="arch-node poll">
+          <div class="arch-icon">🔄</div>
+          <div class="arch-label">poll()</div>
+          <div class="arch-sub">Event loop</div>
+        </div>
+        <div class="arch-arrow">→</div>
+        <div class="arch-node parser">
+          <div class="arch-icon">📝</div>
+          <div class="arch-label">HTTP Parser</div>
+          <div class="arch-sub">Request parsing</div>
+        </div>
+        <div class="arch-arrow">→</div>
+        <div class="arch-node router">
+          <div class="arch-icon">🗺️</div>
+          <div class="arch-label">Router</div>
+          <div class="arch-sub">Location matching</div>
+        </div>
+        <div class="arch-arrow">→</div>
+        <div class="arch-node-split">
+          <div class="arch-node response">
+            <div class="arch-icon">📄</div>
+            <div class="arch-label">Static File</div>
+          </div>
+          <div class="arch-node cgi-node">
+            <div class="arch-icon">⚙️</div>
+            <div class="arch-label">CGI</div>
+          </div>
+          <div class="arch-node upload-node">
+            <div class="arch-icon">📤</div>
+            <div class="arch-label">Upload</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="cards-grid">
+      <div class="card doc-card">
+        <h3>📁 Source Structure</h3>
+        <pre class="code-block">src/
+├── main.cpp          # Entry point
+├── config/           # NGINX-like config parser
+├── server/           # Socket mgmt, poll() loop
+├── http/             # HTTP request/response
+├── cgi/              # CGI execution
+└── utils/            # Helpers</pre>
+      </div>
+      <div class="card doc-card">
+        <h3>🔄 Event Loop (poll)</h3>
+        <p>The server uses a single <code>poll()</code> call to monitor all file descriptors simultaneously. When a fd becomes readable/writable, the server handles it without blocking, enabling hundreds of concurrent connections.</p>
+        <pre class="code-block">while (true) {
+  poll(fds, nfds, timeout);
+  for each fd:
+    if POLLIN: read/accept
+    if POLLOUT: write
+    if error: close
+}</pre>
+      </div>
+      <div class="card doc-card">
+        <h3>🗺️ Location Matching</h3>
+        <p>The router matches incoming request URIs against configured locations using longest-prefix matching, similar to nginx. Each location can override: root, methods, CGI, autoindex, redirects.</p>
+      </div>
+      <div class="card doc-card">
+        <h3>⚙️ CGI Execution</h3>
+        <p>CGI scripts are executed via <code>fork()</code> + <code>execve()</code>. stdin/stdout are connected via pipes. Environment variables (REQUEST_METHOD, QUERY_STRING, etc.) are set per CGI/1.1 spec.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- HTTP TESTER -->
+  <section id="http-tester" class="section fade-in">
+    <div class="section-header">
+      <h2>🔧 HTTP Method Tester</h2>
+      <p class="subtitle">Send any HTTP request and inspect the raw response</p>
+    </div>
+    <div class="card doc-card">
+      <h3>📖 HTTP Methods</h3>
+      <p><strong>GET</strong> — Retrieve a resource. Safe and idempotent. Most common method.<br>
+      <strong>POST</strong> — Submit data to the server (file uploads, form submissions).<br>
+      <strong>DELETE</strong> — Remove a resource from the server.</p>
+    </div>
+    <div class="card">
+      <div class="form-group">
+        <label>Method</label>
+        <div class="method-tabs">
+          <button class="method-btn active" data-method="GET">GET</button>
+          <button class="method-btn" data-method="POST">POST</button>
+          <button class="method-btn" data-method="DELETE">DELETE</button>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>URL</label>
+        <input type="text" id="httpUrl" value="http://localhost:8080/" class="input-field" placeholder="http://localhost:8080/path">
+      </div>
+      <div class="form-group" id="bodyGroup" style="display:none">
+        <label>Request Body</label>
+        <textarea id="httpBody" class="input-field textarea" placeholder="Request body..."></textarea>
+      </div>
+      <div class="form-group" id="contentTypeGroup" style="display:none">
+        <label>Content-Type</label>
+        <input type="text" id="httpContentType" value="text/plain" class="input-field">
+      </div>
+      <button class="btn btn-primary" id="sendRequest">Send Request</button>
+      <div class="response-panel" id="httpResponse" style="display:none">
+        <div class="response-header">
+          <span class="status-badge" id="httpStatus"></span>
+          <span class="response-time" id="httpTime"></span>
+        </div>
+        <div class="response-tabs">
+          <button class="resp-tab active" data-tab="headers">Headers</button>
+          <button class="resp-tab" data-tab="body">Body</button>
+          <button class="resp-tab" data-tab="raw">Raw</button>
+        </div>
+        <div class="resp-tab-content" id="tab-headers"></div>
+        <div class="resp-tab-content" id="tab-body" style="display:none"></div>
+        <div class="resp-tab-content" id="tab-raw" style="display:none"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FILE UPLOAD -->
+  <section id="upload-tester" class="section fade-in">
+    <div class="section-header">
+      <h2>📤 File Upload Tester</h2>
+      <p class="subtitle">Test multipart/form-data uploads to /upload</p>
+    </div>
+    <div class="card doc-card">
+      <h3>📖 File Upload System</h3>
+      <p>The server handles <code>multipart/form-data</code> POST requests to the <code>/upload</code> location. It parses the multipart boundary, extracts the file content, and writes it to <code>./www/uploads/</code>. Files can be listed via GET (autoindex) and deleted via DELETE.</p>
+    </div>
+    <div class="card">
+      <div class="upload-zone" id="uploadZone">
+        <div class="upload-icon">📁</div>
+        <p>Drag &amp; drop files here or <label for="fileInput" class="upload-label">browse</label></p>
+        <input type="file" id="fileInput" style="display:none" multiple>
+        <p class="upload-hint">Max size: 10MB per file</p>
+      </div>
+      <div class="progress-container" id="progressContainer" style="display:none">
+        <div class="progress-bar-wrap">
+          <div class="progress-bar" id="progressBar"></div>
+        </div>
+        <span id="progressText">0%</span>
+      </div>
+      <button class="btn btn-primary" id="uploadBtn" style="display:none">Upload Selected Files</button>
+      <div id="uploadStatus" class="mt-16"></div>
+    </div>
+    <div class="card">
+      <div class="card-header-row">
+        <h3>Uploaded Files</h3>
+        <button class="btn btn-secondary btn-sm" id="refreshFiles">↻ Refresh</button>
+      </div>
+      <div id="filesList" class="files-list">
+        <p class="muted">Loading...</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- CGI TESTER -->
+  <section id="cgi-tester" class="section fade-in">
+    <div class="section-header">
+      <h2>⚙️ CGI Tester</h2>
+      <p class="subtitle">Execute CGI scripts and view output</p>
+    </div>
+    <div class="card doc-card">
+      <h3>📖 CGI / Common Gateway Interface</h3>
+      <p>CGI scripts are programs executed by the server to generate dynamic content. The server forks a process, sets environment variables (REQUEST_METHOD, QUERY_STRING, CONTENT_LENGTH, etc.), passes POST body via stdin, and captures stdout as the response body.</p>
+      <div class="env-table">
+        <div class="env-row"><code>REQUEST_METHOD</code><span>HTTP method (GET, POST)</span></div>
+        <div class="env-row"><code>QUERY_STRING</code><span>URL query parameters</span></div>
+        <div class="env-row"><code>CONTENT_LENGTH</code><span>POST body length</span></div>
+        <div class="env-row"><code>CONTENT_TYPE</code><span>POST content type</span></div>
+        <div class="env-row"><code>SCRIPT_NAME</code><span>Script path</span></div>
+        <div class="env-row"><code>SERVER_NAME</code><span>Server hostname</span></div>
+        <div class="env-row"><code>SERVER_PORT</code><span>Listening port</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="form-group">
+        <label>Script</label>
+        <select id="cgiScript" class="input-field select-field">
+          <option value="/cgi-bin/test.py">test.py (comprehensive test)</option>
+          <option value="/cgi-bin/info.sh">info.sh (env vars)</option>
+          <option value="/cgi-bin/hello.py">hello.py (basic hello)</option>
+          <option value="/cgi-bin/echo.py">echo.py (echo request)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Method</label>
+        <div class="method-tabs">
+          <button class="method-btn active" data-method="GET" data-group="cgi">GET</button>
+          <button class="method-btn" data-method="POST" data-group="cgi">POST</button>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Query String</label>
+        <input type="text" id="cgiQuery" class="input-field" placeholder="key=value&amp;foo=bar">
+      </div>
+      <div class="form-group" id="cgiBodyGroup" style="display:none">
+        <label>POST Body</label>
+        <textarea id="cgiBody" class="input-field textarea" placeholder="POST body data..."></textarea>
+      </div>
+      <button class="btn btn-primary" id="runCgi">Run Script</button>
+      <div class="response-panel" id="cgiResponse" style="display:none">
+        <div class="response-header">
+          <span class="status-badge" id="cgiStatus"></span>
+          <span class="response-time" id="cgiTime"></span>
+        </div>
+        <div id="cgiOutput" class="cgi-output"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- REDIRECT TESTER -->
+  <section id="redirect-tester" class="section fade-in">
+    <div class="section-header">
+      <h2>↪️ Redirect Tester</h2>
+      <p class="subtitle">Test 301 permanent redirects</p>
+    </div>
+    <div class="card doc-card">
+      <h3>📖 HTTP Redirects</h3>
+      <p>A <strong>301 Moved Permanently</strong> response tells clients the resource has permanently moved. The <code>Location</code> header specifies the new URL. Browsers follow redirects automatically, but here we trace each hop manually using <code>fetch()</code> with <code>redirect: 'manual'</code>.</p>
+      <pre class="code-block">location /redirect {
+    return 301 http://localhost:8080/;
+}</pre>
+    </div>
+    <div class="card">
+      <div class="form-group">
+        <label>URL to Test</label>
+        <input type="text" id="redirectUrl" value="http://localhost:8080/redirect" class="input-field">
+      </div>
+      <button class="btn btn-primary" id="testRedirect">Test Redirect</button>
+      <div id="redirectChain" class="redirect-chain" style="display:none"></div>
+    </div>
+  </section>
+
+  <!-- AUTOINDEX -->
+  <section id="autoindex-tester" class="section fade-in">
+    <div class="section-header">
+      <h2>📂 Autoindex Tester</h2>
+      <p class="subtitle">Browse server-generated directory listings</p>
+    </div>
+    <div class="card doc-card">
+      <h3>📖 Directory Autoindex</h3>
+      <p>When <code>autoindex on</code> is configured for a location and no index file exists, the server generates an HTML directory listing. The listing shows files and subdirectories with links, similar to Apache's mod_autoindex.</p>
+      <pre class="code-block">location /autoindex {
+    root ./www;
+    autoindex on;
+}</pre>
+    </div>
+    <div class="card">
+      <div class="form-group">
+        <label>Directory URL</label>
+        <input type="text" id="autoindexUrl" value="http://localhost:8080/autoindex" class="input-field">
+      </div>
+      <button class="btn btn-primary" id="fetchAutoindex">Fetch Directory Listing</button>
+      <div id="autoindexResult" class="autoindex-result" style="display:none"></div>
+    </div>
+  </section>
+
+  <!-- ERROR PAGES -->
+  <section id="error-tester" class="section fade-in">
+    <div class="section-header">
+      <h2>⚠️ Error Page Tester</h2>
+      <p class="subtitle">Trigger and inspect custom error pages</p>
+    </div>
+    <div class="card doc-card">
+      <h3>📖 Custom Error Pages</h3>
+      <p>When an error occurs, the server returns the configured custom error page instead of a generic response. Error pages are configured per server block and served from the root directory.</p>
+      <pre class="code-block">error_page 404 /errors/404.html;
+error_page 405 /errors/405.html;
+error_page 413 /errors/413.html;</pre>
+    </div>
+    <div class="card">
+      <div class="error-buttons">
+        <button class="btn btn-error" data-error="404" data-url="http://localhost:8080/this-does-not-exist-404">404 Not Found</button>
+        <button class="btn btn-error" data-error="405" data-url="http://localhost:8080/" data-method="DELETE">405 Not Allowed</button>
+        <button class="btn btn-error" data-error="400" data-url="http://localhost:8080/errors/400.html">400 Bad Request</button>
+        <button class="btn btn-error" data-error="403" data-url="http://localhost:8080/errors/403.html">403 Forbidden</button>
+        <button class="btn btn-error" data-error="413" data-url="http://localhost:8080/errors/413.html">413 Too Large</button>
+        <button class="btn btn-error" data-error="500" data-url="http://localhost:8080/errors/500.html">500 Server Error</button>
+      </div>
+      <div id="errorResult" class="error-result" style="display:none"></div>
+    </div>
+  </section>
+
+  <!-- CONNECTION INFO -->
+  <section id="connection-info" class="section fade-in">
+    <div class="section-header">
+      <h2>📡 Connection Info</h2>
+      <p class="subtitle">Inspect HTTP headers and connection details</p>
+    </div>
+    <div class="card doc-card">
+      <h3>📖 Keep-Alive &amp; Headers</h3>
+      <p>HTTP/1.1 uses persistent connections by default (<code>Connection: keep-alive</code>). The server keeps the socket open after responding, allowing multiple requests on the same connection. This reduces latency by avoiding TCP handshake overhead.</p>
+    </div>
+    <div class="card">
+      <button class="btn btn-primary" id="fetchHeaders">Inspect Server Headers</button>
+      <div id="headersDisplay" class="headers-display" style="display:none"></div>
+    </div>
+  </section>
+
+  <!-- MULTI-SERVER -->
+  <section id="multiserver-tester" class="section fade-in">
+    <div class="section-header">
+      <h2>🖥️ Multi-Server Tester</h2>
+      <p class="subtitle">Test the secondary server on port 8081 (GET only)</p>
+    </div>
+    <div class="card doc-card">
+      <h3>📖 Virtual Hosts</h3>
+      <p>WebServ supports multiple server blocks, each listening on a different port (or IP). Each virtual host has its own root, error pages, and location configuration. The server matches incoming connections to the correct virtual host by port number.</p>
+      <pre class="code-block">server {
+    listen 8081;
+    server_name localhost;
+    root ./www/html;
+    location / {
+        method GET;   # GET only!
+        index index.html;
+    }
+}</pre>
+    </div>
+    <div class="card">
+      <div class="cards-grid">
+        <div>
+          <h4>Port 8081 — GET Request</h4>
+          <input type="text" id="multiUrl" value="http://localhost:8081/" class="input-field">
+          <button class="btn btn-primary mt-8" id="testMultiGet">Send GET</button>
+        </div>
+        <div>
+          <h4>Port 8081 — POST (should fail 405)</h4>
+          <button class="btn btn-warning mt-8" id="testMultiPost">Send POST (expect 405)</button>
+        </div>
+      </div>
+      <div id="multiResult" class="response-panel" style="display:none"></div>
+    </div>
+  </section>
+
+  <!-- CONFIG DOCS -->
+  <section id="config-docs" class="section fade-in">
+    <div class="section-header">
+      <h2>📋 Configuration System</h2>
+      <p class="subtitle">NGINX-like configuration file syntax</p>
+    </div>
+    <div class="card doc-card">
+      <h3>Config File: Configs/default.conf</h3>
+      <div class="copy-block">
+        <button class="copy-btn" data-target="configCode">📋 Copy</button>
+        <pre class="code-block" id="configCode">server {
+    listen 8080;
+    server_name localhost;
+    root ./www/html;
+    error_page 400 /errors/400.html;
+    error_page 403 /errors/403.html;
+    error_page 404 /errors/404.html;
+    error_page 405 /errors/405.html;
+    error_page 413 /errors/413.html;
+    error_page 500 /errors/500.html;
+    client_max_body_size 10m;
+
+    location / {
+        method GET POST;
+        index index.html;
+        autoindex off;
+    }
+
+    location /upload {
+        method GET POST DELETE;
+        upload_store ./www/uploads;
+        autoindex on;
+    }
+
+    location /cgi-bin {
+        method GET POST;
+        root ./www;
+        cgi_ext .py .sh;
+        cgi_path /usr/bin/python3;
+    }
+
+    location /redirect {
+        return 301 http://localhost:8080/;
+    }
+
+    location /autoindex {
+        root ./www;
+        autoindex on;
+    }
+}
+
+server {
+    listen 8081;
+    server_name localhost;
+    root ./www/html;
+    error_page 404 /errors/404.html;
+    client_max_body_size 5m;
+
+    location / {
+        method GET;
+        index index.html;
+        autoindex off;
+    }
+}</pre>
+      </div>
+    </div>
+    <div class="cards-grid">
+      <div class="card doc-card">
+        <h3>Directives Reference</h3>
+        <table class="directive-table">
+          <tr><th>Directive</th><th>Description</th></tr>
+          <tr><td><code>listen</code></td><td>Port (or IP:port) to listen on</td></tr>
+          <tr><td><code>server_name</code></td><td>Virtual host name</td></tr>
+          <tr><td><code>root</code></td><td>Document root directory</td></tr>
+          <tr><td><code>index</code></td><td>Default index file</td></tr>
+          <tr><td><code>method</code></td><td>Allowed HTTP methods</td></tr>
+          <tr><td><code>autoindex</code></td><td>Enable directory listing</td></tr>
+          <tr><td><code>upload_store</code></td><td>Upload destination directory</td></tr>
+          <tr><td><code>cgi_ext</code></td><td>File extensions to run as CGI</td></tr>
+          <tr><td><code>cgi_path</code></td><td>CGI interpreter path</td></tr>
+          <tr><td><code>return</code></td><td>Redirect (code + URL)</td></tr>
+          <tr><td><code>error_page</code></td><td>Custom error page mapping</td></tr>
+          <tr><td><code>client_max_body_size</code></td><td>Max request body size</td></tr>
+        </table>
+      </div>
+      <div class="card doc-card">
+        <h3>HTTP Protocol Flow</h3>
+        <pre class="code-block">── Request ──────────────────
+GET /index.html HTTP/1.1
+Host: localhost:8080
+Connection: keep-alive
+Accept: text/html
+
+── Response ─────────────────
+HTTP/1.1 200 OK
+Content-Type: text/html
+Content-Length: 1234
+Connection: keep-alive
+
+&lt;html&gt;...&lt;/html&gt;</pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECURITY -->
+  <section id="security-docs" class="section fade-in">
+    <div class="section-header">
+      <h2>🔒 Security</h2>
+      <p class="subtitle">Security measures implemented in WebServ</p>
+    </div>
+    <div class="cards-grid">
+      <div class="card doc-card">
+        <h3>🛡️ Path Traversal Prevention</h3>
+        <p>The server normalizes request paths and ensures they stay within the configured root directory. Attempts to access <code>../etc/passwd</code> or similar paths are blocked.</p>
+        <div class="security-example">
+          <div class="sec-bad">❌ GET /../etc/passwd → 403</div>
+          <div class="sec-bad">❌ GET /../../secret → 403</div>
+          <div class="sec-good">✅ GET /index.html → 200</div>
+        </div>
+      </div>
+      <div class="card doc-card">
+        <h3>📏 Max Body Size</h3>
+        <p>The <code>client_max_body_size</code> directive limits POST body size. Requests exceeding this limit receive a <strong>413 Request Entity Too Large</strong> response. Port 8080: 10MB, Port 8081: 5MB.</p>
+      </div>
+      <div class="card doc-card">
+        <h3>🚫 Method Restrictions</h3>
+        <p>Each location specifies allowed HTTP methods via the <code>method</code> directive. Requests using disallowed methods receive a <strong>405 Method Not Allowed</strong> response.</p>
+      </div>
+      <div class="card doc-card">
+        <h3>⏱️ Timeouts &amp; Resource Limits</h3>
+        <p>CGI scripts run in child processes with timeouts to prevent resource exhaustion. The poll()-based loop prevents any single client from blocking others.</p>
+      </div>
+    </div>
+    <div class="card doc-card">
+      <h3>🔐 Security Test Panel</h3>
+      <div class="security-tests">
+        <button class="btn btn-warning" id="testTraversal">Test Path Traversal (expect 400/403)</button>
+        <button class="btn btn-warning" id="testLargeBody">Test Large Body (expect 413)</button>
+        <button class="btn btn-warning" id="testMethodNotAllowed">Test Method Not Allowed (expect 405)</button>
+      </div>
+      <div id="securityResult" class="response-panel" style="display:none"></div>
+    </div>
+  </section>
+
+</div><!-- end main-content -->
+
+<div id="toast" class="toast"></div>
+<script src="js/app.js"></script>
 </body>
 </html>

@@ -1,0 +1,17 @@
+#!/bin/bash
+echo "Content-Type: text/plain"
+echo ""
+echo "=== WebServ CGI Environment ==="
+echo "SERVER_NAME=$SERVER_NAME"
+echo "SERVER_PORT=$SERVER_PORT"
+echo "REQUEST_METHOD=$REQUEST_METHOD"
+echo "QUERY_STRING=$QUERY_STRING"
+echo "CONTENT_TYPE=$CONTENT_TYPE"
+echo "CONTENT_LENGTH=$CONTENT_LENGTH"
+echo "SCRIPT_NAME=$SCRIPT_NAME"
+echo "PATH_INFO=$PATH_INFO"
+echo "GATEWAY_INTERFACE=$GATEWAY_INTERFACE"
+echo "SERVER_PROTOCOL=$SERVER_PROTOCOL"
+echo ""
+echo "=== Timestamp ==="
+date
