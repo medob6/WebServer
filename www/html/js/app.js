@@ -9,7 +9,7 @@ function updateStats(ok, ms) {
   document.getElementById('totalRequests').textContent = stats.total;
   document.getElementById('successCount').textContent = stats.success;
   document.getElementById('errorCount').textContent = stats.error;
-  const avg = Math.round(stats.times.reduce((a,b) => a+b, 0) / stats.times.length);
+  const avg = stats.times.length ? Math.round(stats.times.reduce((a,b) => a+b, 0) / stats.times.length) : 0;
   document.getElementById('avgTime').textContent = avg + 'ms';
 }
 
@@ -124,13 +124,13 @@ document.getElementById('sendRequest').addEventListener('click', async () => {
   resp.headers.forEach((v, k) => {
     const row = document.createElement('div');
     row.className = 'header-row';
-    row.innerHTML = `<span class="header-name">${k}</span><span class="header-value">${v}</span>`;
+    row.innerHTML = `<span class="header-name">${escHtml(k)}</span><span class="header-value">${escHtml(v)}</span>`;
     headersEl.appendChild(row);
   });
 
   const text = await resp.text().catch(() => '(binary)');
   document.getElementById('tab-body').innerHTML = `<div class="body-content">${escHtml(text.substring(0, 4000))}</div>`;
-  document.getElementById('tab-raw').innerHTML = `<div class="body-content">HTTP/1.1 ${resp.status} ${resp.statusText}\n${[...resp.headers].map(([k,v])=>k+': '+v).join('\n')}\n\n${text.substring(0,2000)}</div>`;
+  document.getElementById('tab-raw').innerHTML = `<div class="body-content">HTTP/1.1 ${resp.status} ${resp.statusText}\n${[...resp.headers].map(([k,v])=>escHtml(k)+': '+escHtml(v)).join('\n')}\n\n${escHtml(text.substring(0,2000))}</div>`;
 
   showToast(`${resp.status} ${resp.statusText} — ${ms}ms`, resp.ok ? 'success' : 'error');
 });
@@ -398,7 +398,7 @@ document.querySelectorAll('.btn-error[data-error]').forEach(btn => {
         <pre class="code-block" style="max-height:200px;overflow-y:auto">${escHtml(text.substring(0,2000))}</pre>
       </div>
     `;
-    showToast('Error ' + btn.dataset.error + ': ' + resp.status, resp.status == btn.dataset.error ? 'success' : 'info');
+    showToast('Error ' + btn.dataset.error + ': ' + resp.status, resp.status === parseInt(btn.dataset.error, 10) ? 'success' : 'info');
   });
 });
 

@@ -2,6 +2,7 @@
 import os
 import sys
 import datetime
+import html
 
 print("Content-Type: text/html\r")
 print("\r")
@@ -33,7 +34,7 @@ if method == "POST":
         content_length = int(os.environ.get("CONTENT_LENGTH", 0))
         body = sys.stdin.read(content_length) if content_length > 0 else ""
         print("<h2>POST Body</h2>")
-        print("<pre style='background:#0a0a1a;padding:12px;border-radius:6px'>{}</pre>".format(body[:2000]))
+        print("<pre style='background:#0a0a1a;padding:12px;border-radius:6px'>{}</pre>".format(html.escape(body[:2000])))
     except Exception as e:
         print("<p>Error reading body: {}</p>".format(str(e)))
 
@@ -44,7 +45,7 @@ if query:
     for pair in query.split("&"):
         if "=" in pair:
             k, v = pair.split("=", 1)
-            print("<tr><td><code>{}</code></td><td>{}</td></tr>".format(k, v))
+            print("<tr><td><code>{}</code></td><td>{}</td></tr>".format(html.escape(k), html.escape(v)))
     print("</table>")
 
 print("</body></html>")
