@@ -1,4 +1,5 @@
 #include "webserv.hpp"
+#include "Location.hpp"
 
 std::string toLower(const std::string& str) {
     std::string result = str;
@@ -143,18 +144,15 @@ std::string getStatusText(int code) {
         case 302: return "Found";
         case 303: return "See Other";
         case 307: return "Temporary Redirect";
-        case 308: return "Permanent Redirect";
         case 400: return "Bad Request";
         case 403: return "Forbidden";
         case 404: return "Not Found";
         case 405: return "Method Not Allowed";
-        case 408: return "Request Timeout";
         case 413: return "Payload Too Large";
         case 414: return "URI Too Long";
         case 500: return "Internal Server Error";
         case 501: return "Not Implemented";
         case 502: return "Bad Gateway";
-        case 503: return "Service Unavailable";
         case 504: return "Gateway Timeout";
         default:  return "Unknown";
     }
@@ -167,3 +165,56 @@ std::string getFileExtension(const std::string& filename) {
     return filename.substr(pos);
 }
 
+bool isRedirectStatusCode(int code) {
+    return code >= 300 && code < 400;
+}
+
+bool hasTrailingSlash(const std::string& str) {
+    return !str.empty() && str[str.length() - 1] == '/';
+}
+
+std::string ensureTrailingSlash(const std::string& str) {
+    if (hasTrailingSlash(str))
+        return str;
+    return str + "/";
+}
+
+std::string stripTrailingSlash(const std::string& str) {
+    if (str.length() > 1 && hasTrailingSlash(str))
+        return str.substr(0, str.length() - 1);
+    return str;
+}
+
+std::string extractFilenameFromPath(const std::string& path) {
+    size_t lastSlash = path.rfind('/');
+    if (lastSlash != std::string::npos && lastSlash + 1 < path.length())
+        return path.substr(lastSlash + 1);
+    return "";
+}
+
+std::string resolveRootPath(const Location& location) {
+    std::string root = location.getStringValue("root");
+    if (root.empty())
+        return DEFAULT_ROOT_PATH;
+    return stripTrailingSlash(root);
+}
+
+std::string convertHeaderToCgiEnvName(const std::string& headerName) {
+    std::string name = "HTTP_" + toUpper(headerName);
+    for (size_t i = 0; i < name.length(); i++) {
+        if (name[i] == '-')
+            name[i] = '_';
+    }
+    return name;
+}
+
+int printUsage(const char *program_name) {
+    std::cerr << "Usage: " << program_name << " [config_file]\n";
+    return EXIT_FAILURE;
+}
+
+std::string resolveConfigPath(int argc, char *argv[]) {
+    if (argc == 2)
+        return argv[1];
+    return DEFAULT_CONFIG_PATH;
+}

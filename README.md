@@ -1,69 +1,79 @@
+*This project has been created as part of the 42 curriculum by yaykhlf, yolaoual and mbousset.*
+
 # Webserv
 
-A C++98 HTTP/1.1 web server.
+## Description
 
-## What It Does
+`webserv` is a lightweight HTTP/1.1 web server written in C++98.
 
-- Serves web pages and files
-- Handles multiple connections at once without blocking
-- Supports file uploads and deletions
-- Runs CGI scripts (Python, shell, etc.)
-- Uses configuration files like NGINX
+The goal of this project is to understand how a real web server works internally by rebuilding key features from scratch: socket management, request parsing, routing, response generation, CGI execution, and configuration-driven virtual hosts.
 
-## Configuration
+At a high level, this implementation provides:
+- Multiple server blocks and ports via configuration files
+- Route/location matching with method restrictions
+- Static file serving
+- Upload handling
+- Autoindex support
+- CGI execution for dynamic content
+- Custom error pages and redirections
 
-Create a `.conf` file:
+## Instructions
 
-```nginx
-server {
-    listen 8080;
-    server_name localhost;
-    root ./www/html;
-    
-    location / {
-        methods GET POST;
-    }
-    
-    location /upload {
-        methods GET POST DELETE;
-        upload_store ./www/uploads;
-    }
-}
+### Prerequisites
+- Linux or macOS
+- `c++` compiler supporting `-std=c++98`
+- `make`
+
+### Build
+```bash
+make
 ```
 
-## Project Structure
-
-```
-webserv/
-├── src/
-│   ├── config/      # Config file parsing
-│   ├── server/      # Socket and event loop
-│   ├── http/        # HTTP protocol handling
-│   ├── cgi/         # CGI script execution
-│   └── utils/       # Helper functions
-├── include/         # Header files
-├── config/          # Config files
-├── www/             # Web content
-└── Makefile
+### Run
+Use default configuration (`configs/default.conf`):
+```bash
+./webserv
 ```
 
-## Features
+Use a specific configuration:
+```bash
+./webserv configs/test.conf
+```
 
-Non-blocking I/O with `poll()`  
-Multiple virtual hosts  
-GET, POST, DELETE methods  
-Static file serving  
-File uploads  
-CGI support  
-Directory listing  
-Custom error pages  
-Keep-alive connections  
-Chunked transfer encoding
+### Test
+```bash
+make test
+```
 
-## Team Development
+### Cleanup
+```bash
+make clean
+make fclean
+make re
+```
 
-This project was built by a team of 3 students:
+## Configuration Notes
+- Example configurations are in `configs/`.
+- Static content is under `www/html/`.
+- CGI scripts are under `www/cgi-bin/`.
+- Upload targets are under `www/uploads/`.
 
-- **Student 1**: Configuration system
-- **Student 2**: Network layer (sockets, event loop)
-- **Student 3**: HTTP protocol (parsing, responses)
+## Project Layout
+- `src/config/`: configuration parsing, validation, and routing
+- `src/server/`: server sockets, event loop, and client lifecycle
+- `src/http/`: HTTP parsing, request/response handling, MIME/types
+- `src/cgi/`: CGI process handling and output parsing
+- `include/`: public headers
+
+## Resources
+
+### Classic references
+- RFC 9110: HTTP Semantics
+- RFC 9112: HTTP/1.1
+- CGI/1.1 Specification (RFC 3875)
+- Linux man pages: `socket(2)`, `bind(2)`, `listen(2)`, `accept(2)`, `poll(2)`, `recv(2)`, `send(2)`, `fork(2)`, `execve(2)`, `waitpid(2)`
+- C++ reference documentation for STL containers and streams
+- [nginx Docs](https://nginx.org/en/docs/http/ngx_http_core_module.html#location)
+
+### AI usage disclosure
+AI was used to suggest learning resources and reading material while studying HTTP, sockets, and CGI.

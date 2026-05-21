@@ -1,75 +1,10 @@
 #include "Config.hpp"
+#include "webserv.hpp"
 
 #include <sstream>
 using namespace std;
 
 Config::Config(string filename) : filename_(filename) {};
-
-// ANSI color codes for printAST() debug output
-#define COLOR_RESET "\033[0m"
-#define COLOR_CYAN "\033[36m"
-#define COLOR_RED "\033[31m"
-#define COLOR_GREEN "\033[32m"
-#define COLOR_GRAY "\033[90m"
-#define COLOR_YELLOW "\033[33m"
-
-void Config::printAST(const ConfigNode &node, int indent) const
-{
-    string indentation(indent * 2, ' ');
-
-    bool isBlock = (node.getType() == ROOT || node.getType() == BLOCK);
-
-    // Print the directive name
-    cout << indentation << (isBlock ? COLOR_RED : COLOR_CYAN)
-         << node.getName() << COLOR_RESET;
-
-    // Print arguments on the same line
-    if (!node.getArguments().empty())
-    {
-        cout << " ";
-        for (size_t i = 0; i < node.getArguments().size(); ++i)
-        {
-            // Location path gets yellow, everything else green
-            if (node.getName() == "location" && i == 0)
-                cout << COLOR_YELLOW;
-            else
-                cout << COLOR_GREEN;
-
-            cout << node.getArguments()[i] << COLOR_RESET;
-
-            if (i < node.getArguments().size() - 1)
-                cout << " ";
-        }
-    }
-
-    // Block directive → open brace and recurse
-    if (!node.getChildren().empty())
-    {
-        cout << " " << COLOR_GRAY << "{" << COLOR_RESET << endl;
-
-        vector<ConfigNode> children = node.getChildren();
-        for (size_t i = 0; i < children.size(); ++i)
-            printAST(children[i], indent + 1);
-
-        cout << indentation << COLOR_GRAY << "}" << COLOR_RESET
-             << endl;
-    }
-    else
-    {
-
-        if (isBlock)
-            cout << " " << COLOR_GRAY << "{" << COLOR_RESET << " "
-                 << COLOR_GRAY << "}" << COLOR_RESET << endl;
-        else
-            cout << COLOR_GRAY << ";" << COLOR_RESET << endl;
-    }
-}
-
-// Overload for easy usage
-void Config::printAST(void) const
-{
-    printAST(ast_, 0);
-}
 
 void Config::load()
 {
@@ -97,35 +32,24 @@ bool Config::isIPv4(const string &ip)
 {
     if (ip.empty())
         return false;
-
     vector<string> octets;
     stringstream ss(ip);
     string octet;
-
-    // Split by '.'
     while (getline(ss, octet, '.'))
     {
         octets.push_back(octet);
     }
-
-    // Must have exactly 4 octets
     if (octets.size() != 4)
         return false;
-
-    // Validate each octet
     for (size_t i = 0; i < octets.size(); i++)
     {
         if (octets[i].empty())
             return false;
-
-        // Check all characters are digits
         for (size_t j = 0; j < octets[i].length(); j++)
         {
             if (!isdigit(octets[i][j]))
                 return false;
         }
-
-        // Convert to integer and check range
         stringstream octetSS(octets[i]);
         int num;
         if (!(octetSS >> num) || !octetSS.eof())
@@ -134,7 +58,6 @@ bool Config::isIPv4(const string &ip)
         if (num < 0 || num > 255)
             return false;
     }
-
     return true;
 }
 
@@ -166,7 +89,6 @@ string Config::getIpByHost(const string &host)
         inetAddressStr(result->ai_addr, result->ai_addrlen, ip, dummyPort);
         freeaddrinfo(result);
     }
-
     return ip;
 }
 
@@ -184,7 +106,7 @@ pair<string, int> Config::parseListenArgument(const string &arg)
             int port = atoi(arg.substr(closeBracket + 2).c_str());
             return make_pair(host, port);
         }
-        return make_pair(host, 80);
+        return make_pair(host, DEFAULT_HTTP_PORT);
     }
     size_t colonPos = arg.find(':');
     if (colonPos == string::npos)
@@ -197,8 +119,8 @@ pair<string, int> Config::parseListenArgument(const string &arg)
                 return make_pair("0.0.0.0", atoi(arg.c_str()));
         }
         if (!isIPv4(arg))
-            return make_pair(getIpByHost(arg), 80);
-        return make_pair(arg, 80);
+            return make_pair(getIpByHost(arg), DEFAULT_HTTP_PORT);
+        return make_pair(arg, DEFAULT_HTTP_PORT);
     }
     host = arg.substr(0, colonPos);
     if (!isIPv4(host))
@@ -227,12 +149,10 @@ vector<pair<string, int> > Config::getAllListenInfo(const ConfigNode &serverNode
             }
         }
     }
-
     if (listenList.empty())
     {
-        listenList.push_back(make_pair("0.0.0.0", 80));
+        listenList.push_back(make_pair("0.0.0.0", DEFAULT_HTTP_PORT));
     }
-
     return listenList;
 }
 
@@ -259,12 +179,10 @@ vector<ServerConfig>& Config::getServerConfigs()
 void Config::setServerConfigs()
 {
     map<string, ServerConfig> socketMap;
-
     vector<ConfigNode> children = ast_.getChildren();
-
     if (children.empty())
     {
-        ServerConfig defaultConfig("0.0.0.0", 80);
+        ServerConfig defaultConfig("0.0.0.0", DEFAULT_HTTP_PORT);
         ConfigNode emptyServer;
         emptyServer.setType(BLOCK);
         emptyServer.setName("server");
@@ -280,9 +198,7 @@ void Config::setServerConfigs()
     for (size_t i = 0; i < children.size(); ++i)
     {
         const ConfigNode &serverNode = children[i];
-
         vector<pair<string, int> > listens = getAllListenInfo(serverNode);
-
         for (size_t j = 0; j < listens.size(); ++j)
         {
             string host = listens[j].first;
@@ -295,14 +211,11 @@ void Config::setServerConfigs()
             socketMap[key].addServerNode(serverNode);
         }
     }
-
-    // Converting the map to vector
     vector<ServerConfig> result;
     for (map<string, ServerConfig>::iterator it = socketMap.begin();
          it != socketMap.end(); ++it)
     {
         result.push_back(it->second);
     }
-
     ServerConfigs_ = result;
 }

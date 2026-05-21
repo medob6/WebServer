@@ -1,12 +1,13 @@
 #include "CgiHandler.hpp"
+#include "Client.hpp"
 #include "Logger.hpp"
 #include <climits>
+#include <sys/wait.h>
 
 std::string CgiHandler::findInterpreter(const std::string& scriptPath, const Location& location) {
     std::string cgiPath = location.getStringValue("cgi_path");
     if (!cgiPath.empty())
         return cgiPath;
-
     std::string ext = getFileExtension(scriptPath);
     if (ext == ".py")
         return "/usr/bin/python3";
@@ -37,24 +38,45 @@ std::vector<std::string> CgiHandler::buildEnv(const HttpRequest& request,
     const std::map<std::string, std::string>& headers = request.getHeaders();
     for (std::map<std::string, std::string>::const_iterator it = headers.begin();
          it != headers.end(); ++it) {
-        std::string name = "HTTP_" + toUpper(it->first);
-        for (size_t i = 0; i < name.length(); i++) {
-            if (name[i] == '-')
-                name[i] = '_';
-        }
-        env.push_back(name + "=" + it->second);
+        env.push_back(convertHeaderToCgiEnvName(it->first) + "=" + it->second);
     }
     return env;
 }
 
-void CgiHandler::parseCgiOutput(const std::string& output, HttpResponse& response) {
-    size_t headerEnd = output.find("\r\n\r\n");
-    std::string separator = "\r\n";
-    if (headerEnd == std::string::npos) {
-        headerEnd = output.find("\n\n");
-        separator = "\n";
+std::string CgiHandler::findHeaderBodySeparator(const std::string& output, size_t& headerEnd) {
+    headerEnd = output.find("\r\n\r\n");
+    if (headerEnd != std::string::npos)
+        return "\r\n";
+    headerEnd = output.find("\n\n");
+    if (headerEnd != std::string::npos)
+        return "\n";
+    return "";
+}
+
+void CgiHandler::applyCgiHeader(const std::string& name, const std::string& value,
+                                 HttpResponse& response, bool& hasStatus, bool& hasContentType) {
+    std::string lowerName = toLower(name);
+    if (lowerName == "status") {
+        hasStatus = true;
+        int code = stringToInt(value);
+        if (code > 0)
+            response.setStatus(code);
+    } else if (lowerName == "content-type") {
+        hasContentType = true;
+        response.setContentType(value);
+    } else if (lowerName == "location") {
+        response.setLocation(value);
+        if (!hasStatus)
+            response.setStatus(STATUS_FOUND);
+    } else {
+        response.setHeader(name, value);
     }
-    if (headerEnd == std::string::npos) {
+}
+
+void CgiHandler::parseCgiOutput(const std::string& output, HttpResponse& response) {
+    size_t headerEnd;
+    std::string separator = findHeaderBodySeparator(output, headerEnd);
+    if (separator.empty()) {
         response.setStatus(STATUS_OK);
         response.setContentType("text/html");
         response.setBody(output);
@@ -77,21 +99,7 @@ void CgiHandler::parseCgiOutput(const std::string& output, HttpResponse& respons
             continue;
         std::string name = trim(line.substr(0, colonPos));
         std::string value = trim(line.substr(colonPos + 1));
-        if (toLower(name) == "status") {
-            hasStatus = true;
-            int code = stringToInt(value);
-            if (code > 0)
-                response.setStatus(code);
-        } else if (toLower(name) == "content-type") {
-            hasContentType = true;
-            response.setContentType(value);
-        } else if (toLower(name) == "location") {
-            response.setLocation(value);
-            if (!hasStatus)
-                response.setStatus(STATUS_FOUND);
-        } else {
-            response.setHeader(name, value);
-        }
+        applyCgiHeader(name, value, response, hasStatus, hasContentType);
     }
     if (!hasStatus)
         response.setStatus(STATUS_OK);
@@ -100,24 +108,110 @@ void CgiHandler::parseCgiOutput(const std::string& output, HttpResponse& respons
     response.setBody(body);
 }
 
-HttpResponse CgiHandler::execute(const HttpRequest& request, const Location& location,
-                                  const std::string& scriptPath) {
+std::string CgiHandler::resolveAbsoluteScriptPath(const std::string& scriptPath) {
+    char resolvedPath[PATH_MAX];
+    if (realpath(scriptPath.c_str(), resolvedPath) != NULL)
+        return std::string(resolvedPath);
+    return scriptPath;
+}
+
+bool CgiHandler::createCgiPipes(int pipeIn[2], int pipeOut[2], HttpResponse& errorResponse) {
+    if (pipe(pipeIn) < 0 || pipe(pipeOut) < 0) {
+        Logger::error("Failed to create pipes for CGI");
+        errorResponse = HttpResponse::makeError(STATUS_INTERNAL_SERVER_ERROR);
+        return false;
+    }
+    return true;
+}
+
+std::string CgiHandler::extractDirectoryFromPath(const std::string& path) {
+    size_t lastSlash = path.rfind('/');
+    if (lastSlash != std::string::npos)
+        return path.substr(0, lastSlash);
+    return ".";
+}
+
+void CgiHandler::setupChildProcess(int pipeIn[2], int pipeOut[2],
+                                    const HttpRequest& request,
+                                    const std::string& interpreter,
+                                    const std::string& absScriptPath) {
+    close(pipeIn[1]);
+    close(pipeOut[0]);
+    dup2(pipeIn[0], STDIN_FILENO);
+    dup2(pipeOut[1], STDOUT_FILENO);
+    close(pipeIn[0]);
+    close(pipeOut[1]);
+    std::string scriptDir = extractDirectoryFromPath(absScriptPath);
+    chdir(scriptDir.c_str());
+    std::vector<std::string> envVec = buildEnv(request, absScriptPath);
+    std::vector<char*> envp;
+    for (size_t i = 0; i < envVec.size(); i++)
+        envp.push_back(const_cast<char*>(envVec[i].c_str()));
+    envp.push_back(NULL);
+    char* argv[3];
+    argv[0] = const_cast<char*>(interpreter.c_str());
+    argv[1] = const_cast<char*>(absScriptPath.c_str());
+    argv[2] = NULL;
+    execve(interpreter.c_str(), argv, &envp[0]);
+    _exit(1);
+}
+
+bool CgiHandler::setNonBlockingPipes(int pipeIn, int pipeOut) {
+    int inFlags = fcntl(pipeIn, F_GETFL, 0);
+    int outFlags = fcntl(pipeOut, F_GETFL, 0);
+    if (inFlags < 0 || outFlags < 0 ||
+        fcntl(pipeIn, F_SETFL, inFlags | O_NONBLOCK) < 0 ||
+        fcntl(pipeOut, F_SETFL, outFlags | O_NONBLOCK) < 0) {
+        return false;
+    }
+    return true;
+}
+
+int CgiHandler::parseCgiTimeout(const Location& location) {
+    std::string timeoutStr = location.getStringValue("cgi_timeout");
+    if (timeoutStr.empty())
+        return DEFAULT_CGI_TIMEOUT_SECONDS;
+    std::string numStr = timeoutStr;
+    if (!numStr.empty() && (numStr[numStr.length() - 1] == 's' || numStr[numStr.length() - 1] == 'S'))
+        numStr = numStr.substr(0, numStr.length() - 1);
+    int timeout = stringToInt(numStr);
+    if (timeout <= 0)
+        return DEFAULT_CGI_TIMEOUT_SECONDS;
+    return timeout;
+}
+
+void CgiHandler::populateCgiProcess(CgiProcess& cgi, pid_t pid, int pipeIn, int pipeOut,
+                                     const HttpRequest& request, const Location& location) {
+    cgi.pid = pid;
+    cgi.pipeIn = pipeIn;
+    cgi.pipeOut = pipeOut;
+    cgi.outputBuffer.clear();
+    cgi.bodyToWrite = request.getBody();
+    cgi.bytesWritten = 0;
+    cgi.stdinDone = cgi.bodyToWrite.empty();
+    cgi.startTime = time(NULL);
+    cgi.location = location;
+    cgi.timeoutSec = parseCgiTimeout(location);
+    if (cgi.stdinDone) {
+        close(cgi.pipeIn);
+        cgi.pipeIn = -1;
+    }
+}
+
+bool CgiHandler::startCgi(const HttpRequest& request, const Location& location,
+                           const std::string& scriptPath, CgiProcess& cgi,
+                           HttpResponse& errorResponse) {
     std::string interpreter = findInterpreter(scriptPath, location);
     if (interpreter.empty()) {
         Logger::error("No CGI interpreter found for: " + scriptPath);
-        return HttpResponse::makeError(STATUS_INTERNAL_SERVER_ERROR, "No CGI interpreter configured");
+        errorResponse = HttpResponse::makeError(STATUS_INTERNAL_SERVER_ERROR, "No CGI interpreter configured");
+        return false;
     }
-    char resolvedPath[PATH_MAX];
-    std::string absScriptPath = scriptPath;
-    if (realpath(scriptPath.c_str(), resolvedPath) != NULL) {
-        absScriptPath = resolvedPath;
-    }
+    std::string absScriptPath = resolveAbsoluteScriptPath(scriptPath);
     int pipeIn[2];
     int pipeOut[2];
-    if (pipe(pipeIn) < 0 || pipe(pipeOut) < 0) {
-        Logger::error("Failed to create pipes for CGI");
-        return HttpResponse::makeError(STATUS_INTERNAL_SERVER_ERROR);
-    }
+    if (!createCgiPipes(pipeIn, pipeOut, errorResponse))
+        return false;
     pid_t pid = fork();
     if (pid < 0) {
         Logger::error("Failed to fork for CGI");
@@ -125,99 +219,24 @@ HttpResponse CgiHandler::execute(const HttpRequest& request, const Location& loc
         close(pipeIn[1]);
         close(pipeOut[0]);
         close(pipeOut[1]);
-        return HttpResponse::makeError(STATUS_INTERNAL_SERVER_ERROR);
+        errorResponse = HttpResponse::makeError(STATUS_INTERNAL_SERVER_ERROR);
+        return false;
     }
     if (pid == 0) {
-        close(pipeIn[1]);
-        close(pipeOut[0]);
-        dup2(pipeIn[0], STDIN_FILENO);
-        dup2(pipeOut[1], STDOUT_FILENO);
-        close(pipeIn[0]);
-        close(pipeOut[1]);
-        std::string scriptDir = absScriptPath;
-        size_t lastSlash = scriptDir.rfind('/');
-        if (lastSlash != std::string::npos)
-            scriptDir = scriptDir.substr(0, lastSlash);
-        else
-            scriptDir = ".";
-        chdir(scriptDir.c_str());
-        std::vector<std::string> envVec = buildEnv(request, absScriptPath);
-        std::vector<char*> envp;
-        for (size_t i = 0; i < envVec.size(); i++)
-            envp.push_back(const_cast<char*>(envVec[i].c_str()));
-        envp.push_back(NULL);
-        char* argv[3];
-        argv[0] = const_cast<char*>(interpreter.c_str());
-        argv[1] = const_cast<char*>(absScriptPath.c_str());
-        argv[2] = NULL;
-        execve(interpreter.c_str(), argv, &envp[0]);
-        _exit(1);
+        setupChildProcess(pipeIn, pipeOut, request, interpreter, absScriptPath);
     }
     close(pipeIn[0]);
     close(pipeOut[1]);
-    if (!request.getBody().empty()) {
-        const std::string& body = request.getBody();
-        size_t totalWritten = 0;
-        while (totalWritten < body.length()) {
-            ssize_t written = write(pipeIn[1], body.c_str() + totalWritten, body.length() - totalWritten);
-            if (written <= 0) {
-                Logger::error("Failed to write to CGI stdin");
-                break;
-            }
-            totalWritten += written;
-        }
+    if (!setNonBlockingPipes(pipeIn[1], pipeOut[0])) {
+        Logger::error("Failed to configure CGI pipes as non-blocking");
+        close(pipeIn[1]);
+        close(pipeOut[0]);
+        kill(pid, SIGKILL);
+        waitpid(pid, NULL, 0);
+        errorResponse = HttpResponse::makeError(STATUS_INTERNAL_SERVER_ERROR, "CGI pipe setup failed");
+        return false;
     }
-    close(pipeIn[1]);
-    std::string cgiOutput;
-    char buffer[BUFFER_SIZE];
-    ssize_t bytesRead;
-    std::string timeoutStr = location.getStringValue("cgi_timeout");
-    int timeoutSec = 30;
-    if (!timeoutStr.empty()) {
-        std::string numStr = timeoutStr;
-        if (!numStr.empty() && (numStr[numStr.length() - 1] == 's' || numStr[numStr.length() - 1] == 'S'))
-            numStr = numStr.substr(0, numStr.length() - 1);
-        timeoutSec = stringToInt(numStr);
-        if (timeoutSec <= 0)
-            timeoutSec = 30;
-    }
-    time_t startTime = time(NULL);
-    struct pollfd cgiPfd;
-    cgiPfd.fd = pipeOut[0];
-    cgiPfd.events = POLLIN;
-    while (true) {
-        int remaining = timeoutSec - static_cast<int>(time(NULL) - startTime);
-        if (remaining <= 0) {
-            Logger::error("CGI timeout for: " + absScriptPath);
-            kill(pid, SIGKILL);
-            close(pipeOut[0]);
-            waitpid(pid, NULL, 0);
-            return HttpResponse::makeError(STATUS_GATEWAY_TIMEOUT, "CGI script timed out");
-        }
-        int pollResult = poll(&cgiPfd, 1, remaining * 1000);
-        if (pollResult < 0) {
-            break;
-        }
-        if (pollResult == 0) {
-            Logger::error("CGI timeout for: " + absScriptPath);
-            kill(pid, SIGKILL);
-            close(pipeOut[0]);
-            waitpid(pid, NULL, 0);
-            return HttpResponse::makeError(STATUS_GATEWAY_TIMEOUT, "CGI script timed out");
-        }
-        bytesRead = read(pipeOut[0], buffer, sizeof(buffer) - 1);
-        if (bytesRead <= 0)
-            break;
-        cgiOutput.append(buffer, bytesRead);
-    }
-    close(pipeOut[0]);
-    int status;
-    waitpid(pid, &status, 0);
-    if (WIFEXITED(status) && WEXITSTATUS(status) != 0 && cgiOutput.empty()) {
-        Logger::error("CGI script exited with error: " + scriptPath);
-        return HttpResponse::makeError(STATUS_INTERNAL_SERVER_ERROR, "CGI script error");
-    }
-    HttpResponse response;
-    parseCgiOutput(cgiOutput, response);
-    return response;
+    populateCgiProcess(cgi, pid, pipeIn[1], pipeOut[0], request, location);
+    Logger::info("CGI process started (pid: " + intToString(pid) + ") for: " + absScriptPath);
+    return true;
 }

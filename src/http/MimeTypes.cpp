@@ -8,6 +8,7 @@ MimeTypes::MimeTypes() {}
 void MimeTypes::initialize() {
     if (_initialized)
         return;
+        
     _types[".html"] = "text/html";
     _types[".htm"] = "text/html";
     _types[".css"] = "text/css";
@@ -15,7 +16,7 @@ void MimeTypes::initialize() {
     _types[".txt"] = "text/plain";
     _types[".xml"] = "text/xml";
     _types[".json"] = "application/json";
-    
+
     _types[".png"] = "image/png";
     _types[".jpg"] = "image/jpeg";
     _types[".jpeg"] = "image/jpeg";
