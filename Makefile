@@ -54,6 +54,6 @@ fclean: clean
 re: fclean all
 
 test: all
-	@bash tests/run_tests.sh
+	@python3 tests/run_tests.py
 
 .PHONY: all clean fclean re test
