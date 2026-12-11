@@ -2,7 +2,7 @@
 
 # Webserv
 
-## Description
+## Overview
 
 `webserv` is a lightweight HTTP/1.1 web server written in C++98.
 
@@ -17,12 +17,28 @@ At a high level, this implementation provides:
 - CGI execution for dynamic content
 - Custom error pages and redirections
 
-## Instructions
+## Architecture
+
+```mermaid
+flowchart LR
+    Socket["Non-blocking listener"] --> Poll["poll event loop"]
+    Poll --> Parser["HTTP request parser"]
+    Parser --> Router["Virtual host and location routing"]
+    Router --> File["Static response or upload handler"]
+    Router --> CGI["CGI child process"]
+    File --> Poll
+    CGI --> Poll
+```
+
+Mohamed Boussetta (`mbousset`) contributed to configuration parsing and validation, virtual-host handling, and routing in the team project.
+
+## Local demo
 
 ### Prerequisites
 - Linux or macOS
 - `c++` compiler supporting `-std=c++98`
 - `make`
+- Python 3 at `/usr/bin/python3` for the bundled CGI example and smoke test
 
 ### Build
 ```bash
@@ -40,10 +56,22 @@ Use a specific configuration:
 ./webserv configs/test.conf
 ```
 
+Run these requests from another terminal while the server is running with the default config. Each returns HTTP 200.
+
+```sh
+curl -i http://127.0.0.1:8080/
+curl -i http://127.0.0.1:8080/cgi-bin/hello.py
+```
+
+The default example listens on ports 8080 and 8081. Use it on a development machine. The test starts its own ephemeral loopback listener and cleans up its fixtures and process.
+
 ### Test
-```bash
+
+```sh
 make test
 ```
+
+The smoke test covers static files, missing routes, method restrictions, and CGI. GitHub Actions runs it on Linux.
 
 ### Cleanup
 ```bash
